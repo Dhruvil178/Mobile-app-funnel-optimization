@@ -1,37 +1,21 @@
-import os
-print("Python is currently looking in this folder:", os.getcwd())
+"""Load raw_app_events.csv into a local SQLite database (staging table).
+
+Run from the repository folder:  python db_ingestion.py
+Re-running is safe: the staging table is replaced, not appended to.
+"""
 import sqlite3
+from pathlib import Path
+
 import pandas as pd
 
-# Connect to SQLite database (It will create the file if it doesn't exist)
-conn = sqlite3.connect("app_analytics.db")
-cursor = conn.cursor()
+HERE = Path(__file__).resolve().parent
+CSV_PATH = HERE / "raw_app_events.csv"
+DB_PATH = HERE / "app_analytics.db"
 
-print("Creating staging table...")
-# Create the raw staging table
-cursor.execute("""
-CREATE TABLE IF NOT EXISTS staging_app_events (
-    timestamp TEXT,
-    user_id TEXT,
-    session_id TEXT,
-    event_name TEXT,
-    device_os TEXT
-);
-""")
+df = pd.read_csv(CSV_PATH, dtype=str)  # keep every column as text so mixed timestamp formats survive untouched
 
-print("Ingesting messy CSV into SQLite database...")
-# Read the CSV we generated earlier
-df = pd.read_csv(r"C:\Users\Admin\Downloads\raw_app_events.csv")
+with sqlite3.connect(DB_PATH) as conn:
+    df.to_sql("staging_app_events", conn, if_exists="replace", index=False)
+    n = conn.execute("SELECT COUNT(*) FROM staging_app_events").fetchone()[0]
 
-# Append data into the SQLite table
-df.to_sql("staging_app_events", conn, if_exists="append", index=False)
-
-# Verify ingestion
-cursor.execute("SELECT COUNT(*) FROM staging_app_events;")
-row_count = cursor.fetchone()[0]
-
-print(f"Success! Database 'app_analytics.db' created.")
-print(f"Verified rows in staging_app_events table: {row_count}")
-
-# Close connection
-conn.close()
+print(f"Loaded {n:,} rows into staging_app_events ({DB_PATH.name})")
